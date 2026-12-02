@@ -138,17 +138,10 @@ export function Dashboard({
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [menuOpen])
 
-  // Load initial data (Demo or Supabase)
+  // Load initial data (Supabase)
   useEffect(() => {
+    if (demoMode) return
     let isCurrent = true
-
-    if (demoMode) {
-      const seeded = loadDemoData()
-      setHabits(seeded.habits)
-      setCompletions(seeded.completions)
-      setLoading(false)
-      return
-    }
 
     async function loadData() {
       const cutoff = addDays(todayKey, -120)
@@ -555,7 +548,8 @@ export function Dashboard({
     }
 
     // Optimistic insert
-    const tempId = `temp-${habit.id}-${dateKey}-${Date.now()}`
+    tempSeqRef.current += 1
+    const tempId = `temp-${habit.id}-${dateKey}-${tempSeqRef.current}`
     const optimistic: Completion = {
       id: tempId,
       habit_id: habit.id,
@@ -860,6 +854,7 @@ export function Dashboard({
         <>
           {focusHabit && (
             <FocusTimer
+              key={focusHabit.id}
               habit={focusHabit}
               isCompletedToday={selectedCompletedIds.has(focusHabit.id)}
               soundEnabled={soundEnabled}
@@ -1035,13 +1030,16 @@ export function Dashboard({
         />
       )}
 
-      <HabitModal
-        open={habitModalOpen}
-        editingHabit={editingHabit}
-        onClose={() => setHabitModalOpen(false)}
-        onSave={saveHabit}
-        onArchive={handleArchiveHabit}
-      />
+      {habitModalOpen && (
+        <HabitModal
+          key={editingHabit?.id ?? 'new'}
+          open={habitModalOpen}
+          editingHabit={editingHabit}
+          onClose={() => setHabitModalOpen(false)}
+          onSave={saveHabit}
+          onArchive={handleArchiveHabit}
+        />
+      )}
 
       <ArchiveModal
         open={archiveOpen}
