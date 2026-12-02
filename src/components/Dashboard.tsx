@@ -77,9 +77,11 @@ export function Dashboard({
   demoMode = false,
   onExitDemo,
 }: DashboardProps) {
-  const [habits, setHabits] = useState<Habit[]>([])
-  const [completions, setCompletions] = useState<Completion[]>([])
-  const [loading, setLoading] = useState(true)
+  const [initialDemo] = useState(() => (demoMode ? loadDemoData() : null))
+  const [habits, setHabits] = useState<Habit[]>(() => initialDemo?.habits ?? [])
+  const [completions, setCompletions] = useState<Completion[]>(() => initialDemo?.completions ?? [])
+  const [loading, setLoading] = useState(() => !demoMode)
+  const tempSeqRef = useRef(0)
   const [quickHabitName, setQuickHabitName] = useState('')
   const [todayKey, setTodayKey] = useState(() => getTodayKey())
   const [selectedDate, setSelectedDate] = useState(() => getTodayKey())

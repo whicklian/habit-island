@@ -18,35 +18,17 @@ export function HabitModal({
   onSave,
   onArchive,
 }: HabitModalProps) {
-  const [name, setName] = useState('')
-  const [icon, setIcon] = useState<string>('🌱')
-  const [color, setColor] = useState<string>(DEFAULT_HABIT_COLOR)
-  const [scheduleType, setScheduleType] = useState<'daily' | 'weekly'>('daily')
-  const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5])
+  const initialSchedule = editingHabit ? normalizeSchedule(editingHabit.schedule) : { type: 'daily' as const }
+  const [name, setName] = useState(() => editingHabit?.name ?? '')
+  const [icon, setIcon] = useState<string>(() => editingHabit?.icon || '🌱')
+  const [color, setColor] = useState<string>(() => editingHabit?.color || DEFAULT_HABIT_COLOR)
+  const [scheduleType, setScheduleType] = useState<'daily' | 'weekly'>(() =>
+    initialSchedule.type === 'weekly' ? 'weekly' : 'daily'
+  )
+  const [days, setDays] = useState<number[]>(() =>
+    initialSchedule.type === 'weekly' ? initialSchedule.days : [1, 2, 3, 4, 5]
+  )
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    if (editingHabit) {
-      setName(editingHabit.name)
-      setIcon(editingHabit.icon || '🌱')
-      setColor(editingHabit.color || DEFAULT_HABIT_COLOR)
-      const norm = normalizeSchedule(editingHabit.schedule)
-      if (norm.type === 'weekly') {
-        setScheduleType('weekly')
-        setDays(norm.days)
-      } else {
-        setScheduleType('daily')
-        setDays([1, 2, 3, 4, 5])
-      }
-    } else {
-      setName('')
-      setIcon('🌱')
-      setColor(DEFAULT_HABIT_COLOR)
-      setScheduleType('daily')
-      setDays([1, 2, 3, 4, 5])
-    }
-  }, [open, editingHabit])
 
   useEffect(() => {
     if (!open) return

@@ -26,12 +26,6 @@ export function FocusTimer({
   const [finished, setFinished] = useState(false)
 
   useEffect(() => {
-    setRunning(false)
-    setFinished(false)
-    setRemainingSec(durationSec)
-  }, [habit.id, durationSec])
-
-  useEffect(() => {
     if (!running) return
     const timer = window.setInterval(() => {
       setRemainingSec((prev) => {

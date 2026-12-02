@@ -140,7 +140,7 @@ export function downloadExportFile(
   format: 'json' | 'csv'
 ) {
   const stamp = getTodayKey()
-  let content = ''
+  let content: string
   let mime = 'application/json'
   let ext = 'json'
 
