@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type {
+  AmbientSound,
+  CompanionId,
   Completion,
   Habit,
   HabitDraft,
+  HabitRoutine,
+  IslandBiome,
+  IslandWeather,
+  MoodLevel,
   TimeOfDay,
   ToastMessage,
 } from '../types'
@@ -20,6 +26,7 @@ import {
   WEEKDAY_SHORT,
 } from '../lib/dates'
 import {
+  computeAvailableShields,
   computeIslandProgression,
   computeMilestones,
   DEFAULT_HABIT_COLOR,
@@ -27,12 +34,17 @@ import {
   getHabitStreaks,
   getIslandStreakStats,
   getSoftColor,
+  HABIT_ROUTINES,
+  ISLAND_COMPANIONS,
 } from '../lib/habits'
 import {
   loadSoundPreference,
   playCheckChime,
   playPerfectDayChord,
+  playStepTick,
   saveSoundPreference,
+  startAmbientSound,
+  stopAmbientSound,
 } from '../lib/sound'
 import {
   DEMO_USER_ID,
@@ -41,10 +53,21 @@ import {
   resetDemoData,
   saveDemoData,
 } from '../lib/demoStore'
+import {
+  getHabitExtras,
+  loadUserLocalState,
+  resetDemoLocalState,
+  saveUserLocalState,
+  stepKey,
+  type UserLocalState,
+} from '../lib/extrasStore'
 import { Island } from './Island'
 import { HabitModal } from './HabitModal'
+import { HabitDetailModal } from './HabitDetailModal'
 import { ArchiveModal } from './ArchiveModal'
 import { FocusTimer } from './FocusTimer'
+import { JournalCard } from './JournalCard'
+import { StudioView } from './StudioView'
 import { InsightsView } from './InsightsView'
 import { MilestonesView } from './MilestonesView'
 
@@ -55,7 +78,8 @@ type DashboardProps = {
   onExitDemo?: () => void
 }
 
-type ActiveTab = 'today' | 'insights' | 'milestones'
+type ActiveTab = 'today' | 'studio' | 'insights' | 'milestones'
+type HabitFilter = 'all' | 'morning' | 'afternoon' | 'evening' | 'pending' | 'done'
 
 const THEME_STORAGE_KEY = 'habit-island:time-of-day'
 
@@ -81,27 +105,34 @@ export function Dashboard({
   const [habits, setHabits] = useState<Habit[]>(() => initialDemo?.habits ?? [])
   const [completions, setCompletions] = useState<Completion[]>(() => initialDemo?.completions ?? [])
   const [loading, setLoading] = useState(() => !demoMode)
+  const [localState, setLocalState] = useState<UserLocalState>(() => loadUserLocalState(userId))
+
   const tempSeqRef = useRef(0)
+  const menuRef = useRef<HTMLDivElement>(null)
+
   const [quickHabitName, setQuickHabitName] = useState('')
   const [todayKey, setTodayKey] = useState(() => getTodayKey())
   const [selectedDate, setSelectedDate] = useState(() => getTodayKey())
   const [activeTab, setActiveTab] = useState<ActiveTab>('today')
+  const [habitFilter, setHabitFilter] = useState<HabitFilter>('all')
+  const [groupByRoutine, setGroupByRoutine] = useState(true)
   const [showOffSchedule, setShowOffSchedule] = useState(false)
 
   // Modals & tools
   const [habitModalOpen, setHabitModalOpen] = useState(false)
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null)
+  const [detailHabitId, setDetailHabitId] = useState<string | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [focusHabitId, setFocusHabitId] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
 
-  // Preferences & delight
+  // Preferences, audio & delight
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => loadTimeOfDay())
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => loadSoundPreference())
+  const [ambientSound, setAmbientSound] = useState<AmbientSound>('off')
   const [burstTrigger, setBurstTrigger] = useState(0)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
-
-  const menuRef = useRef<HTMLDivElement>(null)
 
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
@@ -110,6 +141,16 @@ export function Dashboard({
       setToasts((prev) => prev.filter((t) => t.id !== id))
     }, 3400)
   }, [])
+
+  // Stop ambient audio on unmount
+  useEffect(() => {
+    return () => stopAmbientSound()
+  }, [])
+
+  // Persist local extras state
+  useEffect(() => {
+    saveUserLocalState(userId, localState)
+  }, [userId, localState])
 
   // Watch for midnight rollover
   useEffect(() => {
@@ -137,6 +178,46 @@ export function Dashboard({
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [menuOpen])
+
+  // Keyboard shortcuts (ignored when focused in inputs/textareas or modals)
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault()
+        setShortcutsOpen((v) => !v)
+        return
+      }
+      if (habitModalOpen || archiveOpen || detailHabitId || shortcutsOpen) {
+        if (e.key === 'Escape') setShortcutsOpen(false)
+        return
+      }
+
+      if (e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        setEditingHabit(null)
+        setHabitModalOpen(true)
+      } else if (e.key === '1') {
+        setActiveTab('today')
+      } else if (e.key === '2') {
+        setActiveTab('studio')
+      } else if (e.key === '3') {
+        setActiveTab('insights')
+      } else if (e.key === '4') {
+        setActiveTab('milestones')
+      } else if (e.key === 'ArrowLeft') {
+        setSelectedDate((cur) => addDays(cur, -1))
+      } else if (e.key === 'ArrowRight') {
+        setSelectedDate((cur) => (cur < todayKey ? addDays(cur, 1) : cur))
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [habitModalOpen, archiveOpen, detailHabitId, shortcutsOpen, todayKey])
 
   // Load initial data (Supabase)
   useEffect(() => {
@@ -259,10 +340,17 @@ export function Dashboard({
     }
   }, [demoMode, userId])
 
-  const activeHabits = useMemo(
-    () => habits.filter((h) => !h.archived_at),
-    [habits]
-  )
+  const activeHabits = useMemo(() => {
+    return habits
+      .filter((h) => !h.archived_at)
+      .slice()
+      .sort((a, b) => {
+        const ea = getHabitExtras(localState.habitExtras, a.id, 999)
+        const eb = getHabitExtras(localState.habitExtras, b.id, 999)
+        if (ea.sortOrder !== eb.sortOrder) return ea.sortOrder - eb.sortOrder
+        return a.created_at.localeCompare(b.created_at)
+      })
+  }, [habits, localState.habitExtras])
 
   const archivedHabits = useMemo(
     () => habits.filter((h) => Boolean(h.archived_at)),
@@ -289,9 +377,25 @@ export function Dashboard({
     [activeHabits, selectedDate]
   )
 
+  const filteredScheduled = useMemo(() => {
+    return scheduledForSelected.filter((h) => {
+      const extras = getHabitExtras(localState.habitExtras, h.id)
+      const done = selectedCompletedIds.has(h.id)
+      if (habitFilter === 'all') return true
+      if (habitFilter === 'pending') return !done
+      if (habitFilter === 'done') return done
+      return extras.routine === habitFilter
+    })
+  }, [scheduledForSelected, habitFilter, localState.habitExtras, selectedCompletedIds])
+
   const islandStats = useMemo(
-    () => getIslandStreakStats(habits, completions, todayKey),
-    [habits, completions, todayKey]
+    () => getIslandStreakStats(habits, completions, todayKey, localState.shieldedDates),
+    [habits, completions, todayKey, localState.shieldedDates]
+  )
+
+  const shields = useMemo(
+    () => computeAvailableShields(completions.length, localState.shieldedDates.length),
+    [completions.length, localState.shieldedDates.length]
   )
 
   const scheduledDoneCount = useMemo(
@@ -315,6 +419,14 @@ export function Dashboard({
     ]
   )
 
+  const activeCompanions = useMemo<CompanionId[]>(() => {
+    return ISLAND_COMPANIONS.filter(
+      (c) =>
+        completions.length >= c.minCompletions &&
+        localState.islandPrefs.enabledCompanions.includes(c.id)
+    ).map((c) => c.id)
+  }, [completions.length, localState.islandPrefs.enabledCompanions])
+
   const milestones = useMemo(
     () =>
       computeMilestones({
@@ -327,10 +439,16 @@ export function Dashboard({
   )
 
   const weekStripDays = useMemo(() => getLastNDays(7, todayKey), [todayKey])
+  const shieldSet = useMemo(() => new Set(localState.shieldedDates), [localState.shieldedDates])
 
   const focusHabit = useMemo(
     () => activeHabits.find((h) => h.id === focusHabitId) ?? null,
     [activeHabits, focusHabitId]
+  )
+
+  const detailHabit = useMemo(
+    () => habits.find((h) => h.id === detailHabitId) ?? null,
+    [habits, detailHabitId]
   )
 
   function handleTimeOfDayChange(mode: TimeOfDay) {
@@ -342,12 +460,56 @@ export function Dashboard({
     }
   }
 
+  function handleAmbientChange(sound: AmbientSound) {
+    setAmbientSound(sound)
+    startAmbientSound(sound)
+  }
+
   function toggleSound() {
     setSoundEnabled((prev) => {
       const next = !prev
       saveSoundPreference(next)
       if (next) playCheckChime(true)
       return next
+    })
+  }
+
+  function updateHabitExtras(habitId: string, draft: HabitDraft) {
+    setLocalState((prev) => {
+      const existing = prev.habitExtras[habitId]
+      const nextOrder = existing?.sortOrder ?? Object.keys(prev.habitExtras).length
+      return {
+        ...prev,
+        habitExtras: {
+          ...prev.habitExtras,
+          [habitId]: {
+            routine: draft.routine ?? existing?.routine ?? 'anytime',
+            targetCount: draft.targetCount ?? existing?.targetCount ?? 1,
+            sortOrder: nextOrder,
+            note: draft.note,
+          },
+        },
+      }
+    })
+  }
+
+  function moveHabitOrder(habitId: string, direction: -1 | 1) {
+    const ids = activeHabits.map((h) => h.id)
+    const idx = ids.indexOf(habitId)
+    const swapIdx = idx + direction
+    if (idx < 0 || swapIdx < 0 || swapIdx >= ids.length) return
+
+    const reordered = [...ids]
+    const [moved] = reordered.splice(idx, 1)
+    reordered.splice(swapIdx, 0, moved)
+
+    setLocalState((prev) => {
+      const nextExtras = { ...prev.habitExtras }
+      reordered.forEach((id, i) => {
+        const cur = getHabitExtras(nextExtras, id, i)
+        nextExtras[id] = { ...cur, sortOrder: i }
+      })
+      return { ...prev, habitExtras: nextExtras }
     })
   }
 
@@ -361,10 +523,12 @@ export function Dashboard({
               : h
           )
         )
+        updateHabitExtras(habitId, draft)
         pushToast(`Updated "${draft.name}"`, 'success')
       } else {
+        const newId = `demo-habit-${Date.now()}`
         const created: Habit = {
-          id: `demo-habit-${Date.now()}`,
+          id: newId,
           user_id: DEMO_USER_ID,
           name: draft.name,
           icon: draft.icon,
@@ -374,6 +538,7 @@ export function Dashboard({
           archived_at: null,
         }
         setHabits((prev) => [...prev, created])
+        updateHabitExtras(newId, draft)
         pushToast(`Planted "${draft.name}"`, 'success')
       }
       return
@@ -399,6 +564,7 @@ export function Dashboard({
       }
       if (data) {
         setHabits((prev) => prev.map((h) => (h.id === habitId ? (data as Habit) : h)))
+        updateHabitExtras(habitId, draft)
         pushToast(`Updated "${draft.name}"`, 'success')
       }
     } else {
@@ -421,7 +587,9 @@ export function Dashboard({
         throw error
       }
       if (data) {
-        setHabits((prev) => (prev.some((h) => h.id === data.id) ? prev : [...prev, data as Habit]))
+        const created = data as Habit
+        setHabits((prev) => (prev.some((h) => h.id === created.id) ? prev : [...prev, created]))
+        updateHabitExtras(created.id, draft)
         pushToast(`Planted "${draft.name}"`, 'success')
       }
     }
@@ -431,22 +599,29 @@ export function Dashboard({
     e.preventDefault()
     const trimmed = quickHabitName.trim()
     if (!trimmed) return
+    const routine: HabitRoutine =
+      habitFilter === 'morning' || habitFilter === 'afternoon' || habitFilter === 'evening'
+        ? habitFilter
+        : 'anytime'
     try {
       await saveHabit({
         name: trimmed,
         icon: '🌱',
         color: DEFAULT_HABIT_COLOR,
         schedule: { type: 'daily' },
+        routine,
+        targetCount: 1,
       })
       setQuickHabitName('')
     } catch {
-      // toast already displayed
+      // toast already shown
     }
   }
 
   async function handleArchiveHabit(habit: Habit) {
     const timestamp = new Date().toISOString()
     if (focusHabitId === habit.id) setFocusHabitId(null)
+    if (detailHabitId === habit.id) setDetailHabitId(null)
 
     if (demoMode) {
       setHabits((prev) =>
@@ -520,8 +695,9 @@ export function Dashboard({
     pushToast(`Removed "${habit.name}"`, 'info')
   }
 
-  async function toggleCompletion(habit: Habit, isCompleted: boolean) {
-    const dateKey = selectedDate
+  async function toggleCompletionForDate(habit: Habit, dateKey: string, isCompleted: boolean) {
+    const extras = getHabitExtras(localState.habitExtras, habit.id)
+    const sKey = stepKey(dateKey, habit.id)
 
     if (isCompleted) {
       const removed = completions.find(
@@ -530,6 +706,11 @@ export function Dashboard({
       setCompletions((prev) =>
         prev.filter((c) => !(c.habit_id === habit.id && c.completed_on === dateKey))
       )
+      setLocalState((prev) => {
+        const nextSteps = { ...prev.dailySteps }
+        delete nextSteps[sKey]
+        return { ...prev, dailySteps: nextSteps }
+      })
 
       if (demoMode) return
 
@@ -559,11 +740,18 @@ export function Dashboard({
     }
 
     setCompletions((prev) => [...prev, optimistic])
+    setLocalState((prev) => ({
+      ...prev,
+      dailySteps: { ...prev.dailySteps, [sKey]: extras.targetCount },
+      // Automatically release shield if user logs a completion on that day
+      shieldedDates: prev.shieldedDates.filter((d) => d !== dateKey),
+    }))
     setBurstTrigger((b) => b + 1)
 
-    // Check if this check-in completes a Perfect Day for scheduled habits
+    const isSelected = dateKey === selectedDate
     const wasScheduled = isHabitScheduledOnDate(habit, dateKey)
     const willBePerfect =
+      isSelected &&
       wasScheduled &&
       scheduledForSelected.length > 0 &&
       scheduledDoneCount + 1 >= scheduledForSelected.length
@@ -596,12 +784,142 @@ export function Dashboard({
     }
   }
 
+  function handleHabitStep(habit: Habit, delta: 1 | -1) {
+    const extras = getHabitExtras(localState.habitExtras, habit.id)
+    const isCompleted = selectedCompletedIds.has(habit.id)
+    const sKey = stepKey(selectedDate, habit.id)
+
+    if (extras.targetCount <= 1) {
+      void toggleCompletionForDate(habit, selectedDate, isCompleted)
+      return
+    }
+
+    const currentSteps = isCompleted
+      ? extras.targetCount
+      : Math.min(extras.targetCount, localState.dailySteps[sKey] ?? 0)
+    const nextSteps = Math.max(0, Math.min(extras.targetCount, currentSteps + delta))
+
+    if (nextSteps >= extras.targetCount && !isCompleted) {
+      void toggleCompletionForDate(habit, selectedDate, false)
+      return
+    }
+
+    if (nextSteps < extras.targetCount && isCompleted) {
+      // Uncomplete in DB, then set step count to nextSteps
+      void toggleCompletionForDate(habit, selectedDate, true).then(() => {
+        setLocalState((prev) => ({
+          ...prev,
+          dailySteps: { ...prev.dailySteps, [sKey]: nextSteps },
+        }))
+      })
+      return
+    }
+
+    setLocalState((prev) => ({
+      ...prev,
+      dailySteps: { ...prev.dailySteps, [sKey]: nextSteps },
+    }))
+    if (delta > 0) {
+      playStepTick(soundEnabled)
+    }
+  }
+
+  function handleChangeMood(mood: MoodLevel | null) {
+    setLocalState((prev) => {
+      const existing = prev.journals[selectedDate]
+      return {
+        ...prev,
+        journals: {
+          ...prev.journals,
+          [selectedDate]: {
+            date: selectedDate,
+            mood,
+            note: existing?.note ?? '',
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      }
+    })
+  }
+
+  function handleChangeNote(note: string) {
+    setLocalState((prev) => {
+      const existing = prev.journals[selectedDate]
+      return {
+        ...prev,
+        journals: {
+          ...prev.journals,
+          [selectedDate]: {
+            date: selectedDate,
+            mood: existing?.mood ?? null,
+            note,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      }
+    })
+  }
+
+  function handleToggleShieldForSelected() {
+    const isShielded = shieldSet.has(selectedDate)
+    if (isShielded) {
+      setLocalState((prev) => ({
+        ...prev,
+        shieldedDates: prev.shieldedDates.filter((d) => d !== selectedDate),
+      }))
+      pushToast('Removed streak shield from this day', 'info')
+      return
+    }
+    if (shields.available <= 0) {
+      pushToast('Complete more habits to earn a Streak Shield!', 'info')
+      return
+    }
+    setLocalState((prev) => ({
+      ...prev,
+      shieldedDates: [...prev.shieldedDates, selectedDate],
+    }))
+    pushToast('🛡️ Streak Shield applied — your streak is protected!', 'success')
+  }
+
+  function handleChangeBiome(biome: IslandBiome) {
+    setLocalState((prev) => ({
+      ...prev,
+      islandPrefs: { ...prev.islandPrefs, biome },
+    }))
+    pushToast('Island biome updated', 'success')
+  }
+
+  function handleChangeWeather(weather: IslandWeather) {
+    setLocalState((prev) => ({
+      ...prev,
+      islandPrefs: { ...prev.islandPrefs, weather },
+    }))
+  }
+
+  function handleToggleCompanion(id: CompanionId) {
+    setLocalState((prev) => {
+      const cur = prev.islandPrefs.enabledCompanions
+      const next = cur.includes(id) ? cur.filter((c) => c !== id) : [...cur, id]
+      return {
+        ...prev,
+        islandPrefs: { ...prev.islandPrefs, enabledCompanions: next },
+      }
+    })
+  }
+
   function renderHabitRow(habit: Habit, isBonus = false) {
     const isCompleted = selectedCompletedIds.has(habit.id)
     const accent = getHabitColor(habit.color)
     const soft = getSoftColor(habit.color)
-    const streaks = getHabitStreaks(habit, completions, todayKey)
+    const extras = getHabitExtras(localState.habitExtras, habit.id)
+    const streaks = getHabitStreaks(habit, completions, todayKey, localState.shieldedDates)
     const scheduleLabel = formatScheduleLabel(habit.schedule)
+    const sKey = stepKey(selectedDate, habit.id)
+    const currentSteps = isCompleted
+      ? extras.targetCount
+      : Math.min(extras.targetCount, localState.dailySteps[sKey] ?? 0)
+    const isMulti = extras.targetCount > 1
+    const activeIdx = activeHabits.findIndex((h) => h.id === habit.id)
 
     return (
       <div
@@ -609,18 +927,26 @@ export function Dashboard({
         className={`habit-row${isCompleted ? ' is-completed' : ''}${isBonus ? ' is-bonus' : ''}`}
       >
         <button
-          onClick={() => void toggleCompletion(habit, isCompleted)}
-          className="habit-check"
+          onClick={() => handleHabitStep(habit, 1)}
+          className={`habit-check${isMulti && !isCompleted && currentSteps > 0 ? ' is-in-progress' : ''}`}
           type="button"
           style={
             isCompleted
               ? { borderColor: accent, backgroundColor: accent, color: '#fff' }
-              : { borderColor: `${accent}66` }
+              : isMulti && currentSteps > 0
+                ? { borderColor: accent, backgroundColor: `${accent}18`, color: accent }
+                : { borderColor: `${accent}66` }
           }
-          aria-label={`${isCompleted ? 'Mark incomplete' : 'Complete'} ${habit.name}`}
+          aria-label={
+            isMulti
+              ? isCompleted
+                ? `Reset ${habit.name}`
+                : `Log step ${currentSteps + 1} of ${extras.targetCount} for ${habit.name}`
+              : `${isCompleted ? 'Mark incomplete' : 'Complete'} ${habit.name}`
+          }
           aria-pressed={isCompleted}
         >
-          ✓
+          {isCompleted ? '✓' : isMulti && currentSteps > 0 ? currentSteps : '✓'}
         </button>
 
         <span
@@ -631,9 +957,19 @@ export function Dashboard({
           {habit.icon || '🌱'}
         </span>
 
-        <div className="habit-body">
+        <button
+          type="button"
+          className="habit-body habit-body-btn"
+          onClick={() => setDetailHabitId(habit.id)}
+          title="View 30-day history & habit details"
+        >
           <span className="habit-name">{habit.name}</span>
           <div className="habit-meta">
+            {isMulti && (
+              <span className="habit-step-pill" style={{ color: accent }}>
+                {currentSteps}/{extras.targetCount}
+              </span>
+            )}
             {scheduleLabel !== 'Every day' && (
               <span className="habit-schedule-tag">{scheduleLabel}</span>
             )}
@@ -642,11 +978,23 @@ export function Dashboard({
                 🔥 {streaks.current}d
               </span>
             )}
+            {extras.note && <span className="habit-cue-dot" title={extras.note}>💬</span>}
             {isBonus && <span className="habit-bonus-tag">Rest day</span>}
           </div>
-        </div>
+        </button>
 
         <div className="habit-row-actions">
+          {isMulti && currentSteps > 0 && (
+            <button
+              type="button"
+              className="row-action-btn"
+              onClick={() => handleHabitStep(habit, -1)}
+              title="Decrease step count"
+              aria-label={`Decrease count for ${habit.name}`}
+            >
+              −
+            </button>
+          )}
           <button
             type="button"
             className={`row-action-btn${focusHabitId === habit.id ? ' is-active' : ''}`}
@@ -658,6 +1006,30 @@ export function Dashboard({
           >
             ⏱
           </button>
+          {!isBonus && activeHabits.length > 1 && (
+            <>
+              <button
+                type="button"
+                className="row-action-btn row-order-btn"
+                disabled={activeIdx <= 0}
+                onClick={() => moveHabitOrder(habit.id, -1)}
+                title="Move up"
+                aria-label={`Move ${habit.name} up`}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="row-action-btn row-order-btn"
+                disabled={activeIdx >= activeHabits.length - 1}
+                onClick={() => moveHabitOrder(habit.id, 1)}
+                title="Move down"
+                aria-label={`Move ${habit.name} down`}
+              >
+                ↓
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="row-action-btn"
@@ -675,6 +1047,46 @@ export function Dashboard({
     )
   }
 
+  function renderRoutineGroupedHabits() {
+    if (!groupByRoutine || habitFilter !== 'all') {
+      return <div className="habit-list">{filteredScheduled.map((h) => renderHabitRow(h, false))}</div>
+    }
+
+    const groups = HABIT_ROUTINES.map((r) => ({
+      ...r,
+      items: filteredScheduled.filter(
+        (h) => getHabitExtras(localState.habitExtras, h.id).routine === r.value
+      ),
+    })).filter((g) => g.items.length > 0)
+
+    if (groups.length <= 1) {
+      return <div className="habit-list">{filteredScheduled.map((h) => renderHabitRow(h, false))}</div>
+    }
+
+    return (
+      <div className="routine-groups">
+        {groups.map((group) => {
+          const doneInGroup = group.items.filter((h) => selectedCompletedIds.has(h.id)).length
+          return (
+            <div key={group.value} className="routine-group">
+              <div className="routine-group-head">
+                <span>
+                  {group.icon} {group.label}
+                </span>
+                <span className="routine-group-count">
+                  {doneInGroup}/{group.items.length}
+                </span>
+              </div>
+              <div className="habit-list">
+                {group.items.map((habit) => renderHabitRow(habit, false))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="loading-screen">
@@ -685,6 +1097,9 @@ export function Dashboard({
 
   const greeting = getGreetingForHour()
   const isViewingToday = selectedDate === todayKey
+  const isSelectedShielded = shieldSet.has(selectedDate)
+  const canUseShieldOnSelected =
+    !isSelectedShielded && selectedDayCompletions.length === 0 && shields.available > 0
 
   return (
     <main className="app-shell">
@@ -706,10 +1121,24 @@ export function Dashboard({
         <div className="header-actions">
           <button
             type="button"
+            className={`header-icon-btn${ambientSound !== 'off' ? ' is-playing' : ''}`}
+            onClick={() => handleAmbientChange(ambientSound === 'off' ? 'ocean' : 'off')}
+            title={
+              ambientSound === 'off'
+                ? 'Play Ocean Waves ambient audio'
+                : `Ambient: ${ambientSound} (click to stop)`
+            }
+            aria-label="Toggle ambient ocean waves"
+          >
+            🌊
+          </button>
+
+          <button
+            type="button"
             className="header-icon-btn"
             onClick={toggleSound}
-            title={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            title={soundEnabled ? 'Mute chime effects' : 'Enable chime effects'}
+            aria-label={soundEnabled ? 'Mute chime effects' : 'Enable chime effects'}
           >
             {soundEnabled ? '🔊' : '🔇'}
           </button>
@@ -749,8 +1178,24 @@ export function Dashboard({
                   className="dropdown-item"
                   onClick={() => {
                     setMenuOpen(false)
-                    downloadExportFile(habits, completions, 'json')
-                    pushToast('Exported island data as JSON', 'success')
+                    setShortcutsOpen(true)
+                  }}
+                >
+                  <span>⌨️ Keyboard shortcuts</span>
+                  <span className="dropdown-count">?</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    downloadExportFile(habits, completions, 'json', {
+                      journals: localState.journals,
+                      shieldedDates: localState.shieldedDates,
+                      islandPrefs: localState.islandPrefs,
+                    })
+                    pushToast('Exported island backup as JSON', 'success')
                   }}
                 >
                   <span>⬇ Export JSON backup</span>
@@ -777,6 +1222,7 @@ export function Dashboard({
                       const fresh = resetDemoData()
                       setHabits(fresh.habits)
                       setCompletions(fresh.completions)
+                      setLocalState(resetDemoLocalState())
                       pushToast('Demo island reset to starter garden', 'info')
                     }}
                   >
@@ -821,25 +1267,36 @@ export function Dashboard({
           isPerfectDay={progression.isPerfectDay}
           timeOfDay={timeOfDay}
           onTimeOfDayChange={handleTimeOfDayChange}
+          biome={localState.islandPrefs.biome}
+          weather={localState.islandPrefs.weather}
+          activeCompanions={activeCompanions}
           burstTrigger={burstTrigger}
           streak={islandStats.currentStreak}
+          onPostcardSaved={() => pushToast('Island postcard saved as PNG 📸', 'success')}
         />
       </section>
 
-      <nav className="view-tabs" aria-label="Dashboard sections">
+      <nav className="view-tabs view-tabs-4" aria-label="Dashboard sections">
         <button
           type="button"
           className={`view-tab${activeTab === 'today' ? ' is-active' : ''}`}
           onClick={() => setActiveTab('today')}
         >
-          🌱 Daily Habits
+          🌱 Daily
+        </button>
+        <button
+          type="button"
+          className={`view-tab${activeTab === 'studio' ? ' is-active' : ''}`}
+          onClick={() => setActiveTab('studio')}
+        >
+          🎨 Sanctuary
         </button>
         <button
           type="button"
           className={`view-tab${activeTab === 'insights' ? ' is-active' : ''}`}
           onClick={() => setActiveTab('insights')}
         >
-          📈 Insights & Heatmap
+          📈 Insights
         </button>
         <button
           type="button"
@@ -858,9 +1315,11 @@ export function Dashboard({
               habit={focusHabit}
               isCompletedToday={selectedCompletedIds.has(focusHabit.id)}
               soundEnabled={soundEnabled}
+              ambientSound={ambientSound}
+              onAmbientChange={handleAmbientChange}
               onCompleteHabit={() => {
                 if (!selectedCompletedIds.has(focusHabit.id)) {
-                  void toggleCompletion(focusHabit, false)
+                  void toggleCompletionForDate(focusHabit, selectedDate, false)
                 }
               }}
               onClose={() => setFocusHabitId(null)}
@@ -877,6 +1336,7 @@ export function Dashboard({
                 const sched = activeHabits.filter((h) => isHabitScheduledOnDate(h, dateStr))
                 const isPerfect =
                   sched.length > 0 && sched.every((h) => doneSet?.has(h.id))
+                const isShielded = shieldSet.has(dateStr) && doneCount === 0
                 const isSelected = dateStr === selectedDate
                 const isToday = dateStr === todayKey
 
@@ -887,12 +1347,12 @@ export function Dashboard({
                     className={`week-day-btn${isSelected ? ' is-selected' : ''}${isToday ? ' is-today' : ''}${isPerfect ? ' is-perfect' : ''}`}
                     onClick={() => setSelectedDate(dateStr)}
                     aria-pressed={isSelected}
-                    title={`${formatMonthDay(dateStr)}: ${doneCount}/${sched.length} done`}
+                    title={`${formatMonthDay(dateStr)}: ${doneCount}/${sched.length} done${isShielded ? ' (Shielded)' : ''}`}
                   >
                     <span className="week-day-letter">{WEEKDAY_SHORT[dow]}</span>
                     <span className="week-day-num">{dayNum}</span>
                     <span
-                      className={`week-day-dot${isPerfect ? ' is-perfect' : doneCount > 0 ? ' is-partial' : ''}`}
+                      className={`week-day-dot${isPerfect ? ' is-perfect' : isShielded ? ' is-shielded' : doneCount > 0 ? ' is-partial' : ''}`}
                       aria-hidden="true"
                     />
                   </button>
@@ -912,7 +1372,7 @@ export function Dashboard({
                     ? 'Plant a habit below to start growing your island.'
                     : progression.isPerfectDay
                       ? 'Every scheduled habit complete — splendid work!'
-                      : 'Small steps make a big difference.'}
+                      : 'Tap a habit title for its 30-day calendar, or check it off.'}
                 </p>
               </div>
               <div className="habits-heading-right">
@@ -931,34 +1391,70 @@ export function Dashboard({
               </div>
             </div>
 
-            <div className="habit-list">
-              {activeHabits.length === 0 && (
-                <div className="empty-state">
-                  <p style={{ margin: '0 0 12px' }}>
-                    Your island is waiting for its first seed.
-                  </p>
+            {scheduledForSelected.length > 0 && (
+              <div className="filter-bar">
+                <div className="filter-chips" role="group" aria-label="Filter habits">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'morning', label: '🌅 Morning' },
+                      { id: 'afternoon', label: '☀️ Afternoon' },
+                      { id: 'evening', label: '🌙 Evening' },
+                      { id: 'pending', label: 'Pending' },
+                      { id: 'done', label: 'Done' },
+                    ] as { id: HabitFilter; label: string }[]
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`filter-chip${habitFilter === f.id ? ' is-active' : ''}`}
+                      onClick={() => setHabitFilter(f.id)}
+                      aria-pressed={habitFilter === f.id}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                {habitFilter === 'all' && (
                   <button
                     type="button"
-                    className="add-button"
-                    style={{ padding: '10px 18px' }}
-                    onClick={() => {
-                      setEditingHabit(null)
-                      setHabitModalOpen(true)
-                    }}
+                    className="group-toggle-btn"
+                    onClick={() => setGroupByRoutine((g) => !g)}
                   >
-                    + Choose starter habits
+                    {groupByRoutine ? 'Flat list' : 'Group by routine'}
                   </button>
-                </div>
-              )}
+                )}
+              </div>
+            )}
 
-              {activeHabits.length > 0 && scheduledForSelected.length === 0 && (
-                <p className="empty-state">
-                  No habits scheduled for {formatReadableDate(selectedDate, todayKey)} — enjoy a restful day!
+            {activeHabits.length === 0 ? (
+              <div className="empty-state">
+                <p style={{ margin: '0 0 12px' }}>
+                  Your island is waiting for its first seed.
                 </p>
-              )}
-
-              {scheduledForSelected.map((habit) => renderHabitRow(habit, false))}
-            </div>
+                <button
+                  type="button"
+                  className="add-button"
+                  style={{ padding: '10px 18px' }}
+                  onClick={() => {
+                    setEditingHabit(null)
+                    setHabitModalOpen(true)
+                  }}
+                >
+                  + Choose starter habits
+                </button>
+              </div>
+            ) : scheduledForSelected.length === 0 ? (
+              <p className="empty-state">
+                No habits scheduled for {formatReadableDate(selectedDate, todayKey)} — enjoy a restful day!
+              </p>
+            ) : filteredScheduled.length === 0 ? (
+              <p className="empty-state">
+                No habits match this filter right now.
+              </p>
+            ) : (
+              renderRoutineGroupedHabits()
+            )}
 
             {offScheduleForSelected.length > 0 && (
               <div className="off-schedule-section">
@@ -987,7 +1483,7 @@ export function Dashboard({
                 type="text"
                 value={quickHabitName}
                 onChange={(e) => setQuickHabitName(e.target.value)}
-                placeholder="Quick add a daily habit (e.g. Read 10 pages)…"
+                placeholder="Quick add a daily habit (or press N to customize)…"
                 className="habit-input"
                 aria-label="New habit name"
               />
@@ -1001,19 +1497,48 @@ export function Dashboard({
                   setEditingHabit(null)
                   setHabitModalOpen(true)
                 }}
-                title="Customize icon, color & schedule"
+                title="Customize icon, routine, target count & schedule"
               >
                 + Customize
               </button>
             </form>
           </section>
+
+          <JournalCard
+            dateStr={selectedDate}
+            todayKey={todayKey}
+            entry={localState.journals[selectedDate]}
+            onChangeMood={handleChangeMood}
+            onChangeNote={handleChangeNote}
+            isShielded={isSelectedShielded}
+            canUseShield={canUseShieldOnSelected}
+            availableShields={shields.available}
+            onToggleShield={handleToggleShieldForSelected}
+          />
         </>
+      )}
+
+      {activeTab === 'studio' && (
+        <StudioView
+          prefs={localState.islandPrefs}
+          totalCompletions={completions.length}
+          ambientSound={ambientSound}
+          availableShields={shields.available}
+          nextShieldIn={shields.nextShieldIn}
+          shieldedCount={localState.shieldedDates.length}
+          onChangeBiome={handleChangeBiome}
+          onChangeWeather={handleChangeWeather}
+          onToggleCompanion={handleToggleCompanion}
+          onChangeAmbient={handleAmbientChange}
+        />
       )}
 
       {activeTab === 'insights' && (
         <InsightsView
           habits={habits}
           completions={completions}
+          shieldedDates={localState.shieldedDates}
+          journals={localState.journals}
           todayKey={todayKey}
           onSelectDate={(dateStr) => {
             setSelectedDate(dateStr)
@@ -1035,9 +1560,31 @@ export function Dashboard({
           key={editingHabit?.id ?? 'new'}
           open={habitModalOpen}
           editingHabit={editingHabit}
+          initialExtras={
+            editingHabit ? getHabitExtras(localState.habitExtras, editingHabit.id) : undefined
+          }
           onClose={() => setHabitModalOpen(false)}
           onSave={saveHabit}
           onArchive={handleArchiveHabit}
+        />
+      )}
+
+      {detailHabit && (
+        <HabitDetailModal
+          habit={detailHabit}
+          extras={getHabitExtras(localState.habitExtras, detailHabit.id)}
+          completions={completions}
+          shieldedDates={localState.shieldedDates}
+          todayKey={todayKey}
+          onClose={() => setDetailHabitId(null)}
+          onEdit={() => {
+            setEditingHabit(detailHabit)
+            setHabitModalOpen(true)
+          }}
+          onStartFocus={() => setFocusHabitId(detailHabit.id)}
+          onToggleDate={(dateStr, isDone) =>
+            void toggleCompletionForDate(detailHabit, dateStr, isDone)
+          }
         />
       )}
 
@@ -1048,6 +1595,55 @@ export function Dashboard({
         onRestore={handleRestoreHabit}
         onDeletePermanent={handleDeleteHabitPermanent}
       />
+
+      {shortcutsOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shortcuts-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShortcutsOpen(false)
+          }}
+        >
+          <div className="modal-card modal-card-sm">
+            <div className="modal-header">
+              <div>
+                <h2 id="shortcuts-title" className="modal-title">
+                  Keyboard shortcuts
+                </h2>
+                <p className="modal-subtitle">Navigate your island effortlessly.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts"
+              >
+                ✕
+              </button>
+            </div>
+            <ul className="shortcuts-list">
+              <li>
+                <span>Plant a new habit</span>
+                <kbd>N</kbd>
+              </li>
+              <li>
+                <span>Switch tabs (Daily / Sanctuary / Insights / Milestones)</span>
+                <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>
+              </li>
+              <li>
+                <span>Previous / Next day</span>
+                <kbd>←</kbd> <kbd>→</kbd>
+              </li>
+              <li>
+                <span>Toggle this shortcut guide</span>
+                <kbd>?</kbd>
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
 
       {toasts.length > 0 && (
         <div className="toast-stack" role="status" aria-live="polite">

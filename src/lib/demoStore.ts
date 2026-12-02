@@ -137,7 +137,8 @@ export function resetDemoData(): { habits: Habit[]; completions: Completion[] } 
 export function downloadExportFile(
   habits: Habit[],
   completions: Completion[],
-  format: 'json' | 'csv'
+  format: 'json' | 'csv',
+  extraPayload?: Record<string, unknown>
 ) {
   const stamp = getTodayKey()
   let content: string
@@ -150,6 +151,7 @@ export function downloadExportFile(
         exportedAt: new Date().toISOString(),
         habits,
         completions,
+        ...(extraPayload ?? {}),
       },
       null,
       2
