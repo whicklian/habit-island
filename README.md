@@ -6,13 +6,12 @@ Habit Island is a calm, botanical habit tracker built with **React 19**, **TypeS
 
 ## Features
 
-- **Living Animated Island Canvas**: High-DPI 2D canvas sanctuary with 9 visual evolution stages (Quiet Atoll → Sprouting Meadow → Sapling Grove → Lantern Path → Harbor Cove → Cottage Haven → Blossom Terrace → Waterfall Sanctuary → Lighthouse Paradise), dynamic Dawn / Day / Sunset / Night atmosphere modes, celebration particle bursts on check-in, and Perfect Day rainbows/auroras.
-- **Custom Habits & Flexible Schedules**: Personalize habits with curated emojis, nature-inspired accent colors, quick starter templates, and daily or custom weekday schedules. Edit, archive, restore, or permanently delete habits while preserving history.
-- **7-Day Calendar Strip & Retroactive Check-in**: Browse recent days and log missed check-ins with local-timezone-safe date handling and automatic midnight rollover.
-- **Built-in Habit Focus Timer**: Attach a calm 5/10/15/25-minute timer with an animated progress ring and gentle Web Audio chimes to any habit.
-- **Streaks, 90-Day Heatmap & Insights**: Schedule-aware per-habit streaks, overall island streak, interactive 13-week activity heatmap, 8-week day-of-week rhythm chart, and 30-day per-habit consistency bars.
-- **Milestones & Evolution Guide**: Track unlockable island badges and upcoming visual landmarks.
-- **Data Ownership & Preview Mode**: Export your habit logs as JSON or CSV anytime, or explore immediately via the localStorage-backed **Preview Demo Island** mode.
+- **Living Animated Island Canvas**: High-DPI 2D canvas sanctuary with 9 visual evolution stages (Quiet Atoll → Lighthouse Paradise), Dawn / Day / Sunset / Night skies, **4 Biomes** (Emerald Cove, Sakura Spring, Autumn Maple, Winter Frost), **Weather effects** (Clear, Gentle Rain, Firefly Mist), **5 animated Wildlife Companions** (Shore Turtle, Meadow Fox, Lantern Owl, Lagoon Whale, Sanctuary Deer), celebration particle bursts, and **PNG Postcard export**.
+- **Routines, Multi-Step Targets & Custom Schedules**: Organize habits by **Morning / Afternoon / Evening / Anytime**, set multi-step daily targets (e.g., `3×` water check-ins), add tiny cues/intentions, reorder habits, filter by status or routine, and inspect any habit's **interactive 30-day calendar modal**.
+- **Focus Timer & Ambient Island Soundscapes**: Built-in 5/10/15/25-minute focus timer paired with synthesized Web Audio soundscapes (**Ocean Waves**, **Soft Rain**, **Island Breeze**) and gentle chimes.
+- **Daily Reflection Journal & Streak Shields**: Record your daily mood and reflection note per date, earn **Streak Shields** (1 every 7 check-ins, up to 3 held), and apply them to protect your streak on rest days.
+- **Streaks, 90-Day Heatmap & Milestones**: Schedule-aware and shield-aware streaks, interactive 13-week garden heatmap, 8-week day-of-week rhythm chart, 30-day per-habit consistency bars, mood reflection log, and unlockable milestones.
+- **Keyboard Shortcuts, Data Export & Demo Mode**: Press `N` (new habit), `1–4` (switch tabs), `← / →` (step dates), or `?` (shortcuts guide). Export backups as JSON or CSV anytime, or explore immediately via **Preview Demo Island**.
 
 ## Getting Started
 
