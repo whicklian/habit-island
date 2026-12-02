@@ -1,4 +1,16 @@
-import type { Completion, Habit, HabitDraft, IslandStage, Milestone } from '../types'
+import type {
+  AmbientSound,
+  CompanionId,
+  Completion,
+  Habit,
+  HabitDraft,
+  HabitRoutine,
+  IslandBiome,
+  IslandStage,
+  IslandWeather,
+  Milestone,
+  MoodLevel,
+} from '../types'
 import {
   addDays,
   getDayOfWeek,
@@ -26,13 +38,164 @@ export const HABIT_COLORS = [
 
 export const DEFAULT_HABIT_COLOR = HABIT_COLORS[0].value
 
+export const HABIT_ROUTINES: { value: HabitRoutine; label: string; icon: string }[] = [
+  { value: 'morning', label: 'Morning', icon: '🌅' },
+  { value: 'afternoon', label: 'Afternoon', icon: '☀️' },
+  { value: 'evening', label: 'Evening', icon: '🌙' },
+  { value: 'anytime', label: 'Anytime', icon: '🌿' },
+]
+
+export const MOOD_OPTIONS: { value: MoodLevel; label: string; emoji: string; color: string }[] = [
+  { value: 'radiant', label: 'Radiant', emoji: '✨', color: '#277453' },
+  { value: 'calm', label: 'Calm', emoji: '🌿', color: '#4e8a67' },
+  { value: 'steady', label: 'Steady', emoji: '🌤️', color: '#2c7a8c' },
+  { value: 'tired', label: 'Tired', emoji: '🌧️', color: '#8f7d68' },
+  { value: 'rough', label: 'Rough', emoji: '🌫️', color: '#a96249' },
+]
+
+export const ISLAND_BIOMES: {
+  id: IslandBiome
+  name: string
+  emoji: string
+  description: string
+  swatch: string
+}[] = [
+  {
+    id: 'emerald',
+    name: 'Emerald Cove',
+    emoji: '🌿',
+    description: 'Lush coastal greens & warm terracotta charm.',
+    swatch: '#4ea86d',
+  },
+  {
+    id: 'sakura',
+    name: 'Sakura Spring',
+    emoji: '🌸',
+    description: 'Soft cherry blossoms & pastel petal breezes.',
+    swatch: '#e88ca9',
+  },
+  {
+    id: 'autumn',
+    name: 'Autumn Maple',
+    emoji: '🍁',
+    description: 'Amber meadows, golden groves & maple leaves.',
+    swatch: '#d9843b',
+  },
+  {
+    id: 'winter',
+    name: 'Winter Frost',
+    emoji: '❄️',
+    description: 'Snow-dusted pines, frosty hills & cozy hearth.',
+    swatch: '#7fb5cf',
+  },
+]
+
+export const ISLAND_WEATHER_MODES: { id: IslandWeather; label: string; icon: string }[] = [
+  { id: 'clear', label: 'Clear', icon: '☀️' },
+  { id: 'rain', label: 'Gentle Rain', icon: '🌧️' },
+  { id: 'mist', label: 'Firefly Mist', icon: '✨' },
+]
+
+export const AMBIENT_SOUNDS: { id: AmbientSound; label: string; icon: string }[] = [
+  { id: 'off', label: 'Silence', icon: '🔇' },
+  { id: 'ocean', label: 'Ocean Waves', icon: '🌊' },
+  { id: 'rain', label: 'Soft Rain', icon: '🌧️' },
+  { id: 'breeze', label: 'Island Breeze', icon: '🍃' },
+]
+
+export const ISLAND_COMPANIONS: {
+  id: CompanionId
+  name: string
+  emoji: string
+  description: string
+  minCompletions: number
+}[] = [
+  {
+    id: 'turtle',
+    name: 'Shore Turtle',
+    emoji: '🐢',
+    description: 'Rests peacefully along the warm sandy shore.',
+    minCompletions: 3,
+  },
+  {
+    id: 'fox',
+    name: 'Meadow Fox',
+    emoji: '🦊',
+    description: 'Explores the grassy hillside beside the grove.',
+    minCompletions: 10,
+  },
+  {
+    id: 'owl',
+    name: 'Lantern Owl',
+    emoji: '🦉',
+    description: 'Perches softly near your trees keeping gentle watch.',
+    minCompletions: 20,
+  },
+  {
+    id: 'whale',
+    name: 'Lagoon Whale',
+    emoji: '🐋',
+    description: 'Glides through the ocean waves with a misty spout.',
+    minCompletions: 35,
+  },
+  {
+    id: 'deer',
+    name: 'Sanctuary Deer',
+    emoji: '🦌',
+    description: 'Visits flourishing islands near the blossom terrace.',
+    minCompletions: 50,
+  },
+]
+
 export const HABIT_PRESETS: HabitDraft[] = [
-  { name: 'Drink a glass of water', icon: '💧', color: '#2c7a8c', schedule: { type: 'daily' } },
-  { name: 'Read 10 pages', icon: '📖', color: '#6f65a8', schedule: { type: 'daily' } },
-  { name: 'Take a 15-min walk', icon: '🚶', color: '#277453', schedule: { type: 'daily' } },
-  { name: 'Meditate for 5 min', icon: '🧘', color: '#4e8a67', schedule: { type: 'daily' } },
-  { name: 'Write 3 lines in journal', icon: '✍️', color: '#c4832c', schedule: { type: 'daily' } },
-  { name: 'Stretch or move body', icon: '💪', color: '#cf6a55', schedule: { type: 'weekly', days: [1, 3, 5] } },
+  {
+    name: 'Drink water',
+    icon: '💧',
+    color: '#2c7a8c',
+    schedule: { type: 'daily' },
+    routine: 'morning',
+    targetCount: 3,
+  },
+  {
+    name: 'Read 10 pages',
+    icon: '📖',
+    color: '#6f65a8',
+    schedule: { type: 'daily' },
+    routine: 'evening',
+    targetCount: 1,
+  },
+  {
+    name: 'Take a 15-min walk',
+    icon: '🚶',
+    color: '#277453',
+    schedule: { type: 'daily' },
+    routine: 'afternoon',
+    targetCount: 1,
+  },
+  {
+    name: 'Meditate for 5 min',
+    icon: '🧘',
+    color: '#4e8a67',
+    schedule: { type: 'daily' },
+    routine: 'morning',
+    targetCount: 1,
+  },
+  {
+    name: 'Write 3 lines in journal',
+    icon: '✍️',
+    color: '#c4832c',
+    schedule: { type: 'daily' },
+    routine: 'evening',
+    targetCount: 1,
+  },
+  {
+    name: 'Stretch or move body',
+    icon: '💪',
+    color: '#cf6a55',
+    schedule: { type: 'weekly', days: [1, 3, 5] },
+    routine: 'afternoon',
+    targetCount: 1,
+  },
 ]
 
 export const ISLAND_STAGES: IslandStage[] = [
@@ -110,6 +273,18 @@ export function getHabitColor(hex: string | null | undefined): string {
   return hex && /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : DEFAULT_HABIT_COLOR
 }
 
+export function computeAvailableShields(totalCompletions: number, shieldedCount: number): {
+  earned: number
+  available: number
+  nextShieldIn: number
+} {
+  const earned = Math.floor(totalCompletions / 7)
+  const available = Math.max(0, Math.min(3, earned - shieldedCount))
+  const remainder = totalCompletions % 7
+  const nextShieldIn = remainder === 0 ? 7 : 7 - remainder
+  return { earned, available, nextShieldIn }
+}
+
 export function computeIslandProgression(params: {
   selectedDayCompletions: number
   selectedDayScheduledCount: number
@@ -119,7 +294,8 @@ export function computeIslandProgression(params: {
   const { selectedDayCompletions, selectedDayScheduledCount, totalCompletions, islandStreak } = params
   const isPerfectDay =
     selectedDayScheduledCount > 0 && selectedDayCompletions >= selectedDayScheduledCount
-  const vitalityBonus = Math.min(6, Math.floor(totalCompletions / 10)) + Math.min(3, Math.floor(islandStreak / 3))
+  const vitalityBonus =
+    Math.min(6, Math.floor(totalCompletions / 10)) + Math.min(3, Math.floor(islandStreak / 3))
   const points = selectedDayCompletions + (isPerfectDay ? 1 : 0) + vitalityBonus
 
   let stage = ISLAND_STAGES[0]
@@ -150,47 +326,48 @@ export function computeIslandProgression(params: {
 export function getHabitStreaks(
   habit: Habit,
   completions: Completion[],
-  todayStr = getTodayKey()
+  todayStr = getTodayKey(),
+  shieldedDates: string[] = []
 ): { current: number; best: number } {
   const completedDates = new Set(
     completions.filter((c) => c.habit_id === habit.id).map((c) => c.completed_on)
   )
+  const shieldSet = new Set(shieldedDates)
 
   if (completedDates.size === 0) {
     return { current: 0, best: 0 }
   }
 
-  // Current streak: walk backward up to 120 days from today.
-  // If today is scheduled and not yet completed, don't break streak until yesterday is checked.
   let current = 0
   let cursor = todayStr
 
-  if (isHabitScheduledOnDate(habit, cursor) && !completedDates.has(cursor)) {
+  if (isHabitScheduledOnDate(habit, cursor) && !completedDates.has(cursor) && !shieldSet.has(cursor)) {
     cursor = addDays(cursor, -1)
   }
 
   for (let i = 0; i < 120; i++) {
     const scheduled = isHabitScheduledOnDate(habit, cursor)
     const done = completedDates.has(cursor)
+    const shielded = shieldSet.has(cursor)
     if (done) {
       current++
-    } else if (scheduled) {
+    } else if (scheduled && !shielded) {
       break
     }
     cursor = addDays(cursor, -1)
   }
 
-  // Best streak over the last 120 days
   const days = getLastNDays(120, todayStr)
   let best = 0
   let running = 0
   for (const d of days) {
     const scheduled = isHabitScheduledOnDate(habit, d)
     const done = completedDates.has(d)
+    const shielded = shieldSet.has(d)
     if (done) {
       running++
       if (running > best) best = running
-    } else if (scheduled) {
+    } else if (scheduled && !shielded) {
       running = 0
     }
   }
@@ -201,10 +378,12 @@ export function getHabitStreaks(
 export function getIslandStreakStats(
   habits: Habit[],
   completions: Completion[],
-  todayStr = getTodayKey()
+  todayStr = getTodayKey(),
+  shieldedDates: string[] = []
 ) {
   const activeHabits = habits.filter((h) => !h.archived_at)
   const byDate = new Map<string, Set<string>>()
+  const shieldSet = new Set(shieldedDates)
 
   for (const c of completions) {
     let set = byDate.get(c.completed_on)
@@ -215,22 +394,23 @@ export function getIslandStreakStats(
     set.add(c.habit_id)
   }
 
-  // Current island streak: consecutive days with >= 1 completion
   let currentStreak = 0
   let cursor = todayStr
-  if (!byDate.has(cursor)) {
+  if (!byDate.has(cursor) && !shieldSet.has(cursor)) {
     cursor = addDays(cursor, -1)
   }
   for (let i = 0; i < 120; i++) {
     if ((byDate.get(cursor)?.size ?? 0) > 0) {
       currentStreak++
       cursor = addDays(cursor, -1)
+    } else if (shieldSet.has(cursor)) {
+      // Shield preserves streak without adding an extra active day
+      cursor = addDays(cursor, -1)
     } else {
       break
     }
   }
 
-  // Longest island streak & perfect days in last 90 days
   const last90 = getLastNDays(90, todayStr)
   let longestStreak = 0
   let run = 0
@@ -242,20 +422,16 @@ export function getIslandStreakStats(
     if (doneCount > 0) {
       run++
       if (run > longestStreak) longestStreak = run
-    } else {
+    } else if (!shieldSet.has(d)) {
       run = 0
     }
 
     const scheduledForDay = activeHabits.filter((h) => isHabitScheduledOnDate(h, d))
-    if (
-      scheduledForDay.length > 0 &&
-      scheduledForDay.every((h) => doneSet?.has(h.id))
-    ) {
+    if (scheduledForDay.length > 0 && scheduledForDay.every((h) => doneSet?.has(h.id))) {
       perfectDays++
     }
   }
 
-  // 30-day completion rate
   const last30 = getLastNDays(30, todayStr)
   let totalScheduled30 = 0
   let totalCompleted30 = 0
@@ -286,7 +462,7 @@ export function getWeeklyRhythm(
   todayStr = getTodayKey()
 ) {
   const activeHabits = habits.filter((h) => !h.archived_at)
-  const last56 = getLastNDays(56, todayStr) // 8 full weeks
+  const last56 = getLastNDays(56, todayStr)
   const byDate = new Map<string, Set<string>>()
   for (const c of completions) {
     let set = byDate.get(c.completed_on)
@@ -310,7 +486,6 @@ export function getWeeklyRhythm(
     }
   }
 
-  // Return Mon..Sun order (1,2,3,4,5,6,0)
   const order = [1, 2, 3, 4, 5, 6, 0]
   const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
   return order.map((dow) => {
