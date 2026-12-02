@@ -1,75 +1,35 @@
-# React + TypeScript + Vite
+# Habit Island 🌿
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Build gentle daily rituals and watch your living island bloom.
 
-Currently, two official plugins are available:
+Habit Island is a calm, botanical habit tracker built with **React 19**, **TypeScript**, **Vite**, and **Supabase** (with Realtime sync + a local Demo Sanctuary mode).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **Living Animated Island Canvas**: High-DPI 2D canvas sanctuary with 9 visual evolution stages (Quiet Atoll → Sprouting Meadow → Sapling Grove → Lantern Path → Harbor Cove → Cottage Haven → Blossom Terrace → Waterfall Sanctuary → Lighthouse Paradise), dynamic Dawn / Day / Sunset / Night atmosphere modes, celebration particle bursts on check-in, and Perfect Day rainbows/auroras.
+- **Custom Habits & Flexible Schedules**: Personalize habits with curated emojis, nature-inspired accent colors, quick starter templates, and daily or custom weekday schedules. Edit, archive, restore, or permanently delete habits while preserving history.
+- **7-Day Calendar Strip & Retroactive Check-in**: Browse recent days and log missed check-ins with local-timezone-safe date handling and automatic midnight rollover.
+- **Built-in Habit Focus Timer**: Attach a calm 5/10/15/25-minute timer with an animated progress ring and gentle Web Audio chimes to any habit.
+- **Streaks, 90-Day Heatmap & Insights**: Schedule-aware per-habit streaks, overall island streak, interactive 13-week activity heatmap, 8-week day-of-week rhythm chart, and 30-day per-habit consistency bars.
+- **Milestones & Evolution Guide**: Track unlockable island badges and upcoming visual landmarks.
+- **Data Ownership & Preview Mode**: Export your habit logs as JSON or CSV anytime, or explore immediately via the localStorage-backed **Preview Demo Island** mode.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Getting Started
 
-## Expanding the ESLint configuration
+1. Configure `.env.local` with your Supabase credentials:
+   ```env
+   VITE_SUPABASE_URL=your-project-url
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   ```
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+2. Install dependencies and start the dev server:
+   ```bash
+   pnpm install
+   pnpm dev
+   ```
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+3. Lint and build for production:
+   ```bash
+   pnpm run lint
+   pnpm run build
+   ```
