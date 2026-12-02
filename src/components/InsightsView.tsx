@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Completion, Habit } from '../types'
+import type { Completion, Habit, JournalEntry } from '../types'
 import {
   formatMonthDay,
   getDayOfWeek,
@@ -11,11 +11,14 @@ import {
   getHabitStreaks,
   getIslandStreakStats,
   getWeeklyRhythm,
+  MOOD_OPTIONS,
 } from '../lib/habits'
 
 type InsightsViewProps = {
   habits: Habit[]
   completions: Completion[]
+  shieldedDates: string[]
+  journals: Record<string, JournalEntry>
   todayKey: string
   onSelectDate?: (dateStr: string) => void
 }
@@ -23,6 +26,8 @@ type InsightsViewProps = {
 export function InsightsView({
   habits,
   completions,
+  shieldedDates,
+  journals,
   todayKey,
   onSelectDate,
 }: InsightsViewProps) {
@@ -31,9 +36,11 @@ export function InsightsView({
     [habits]
   )
 
+  const shieldSet = useMemo(() => new Set(shieldedDates), [shieldedDates])
+
   const stats = useMemo(
-    () => getIslandStreakStats(habits, completions, todayKey),
-    [habits, completions, todayKey]
+    () => getIslandStreakStats(habits, completions, todayKey, shieldedDates),
+    [habits, completions, todayKey, shieldedDates]
   )
 
   const weeklyRhythm = useMemo(
@@ -45,9 +52,9 @@ export function InsightsView({
     date: string
     done: number
     scheduled: number
+    shielded: boolean
   } | null>(null)
 
-  // Build 13 weeks (91 days) aligned into columns of 7 (Sun..Sat)
   const heatmapWeeks = useMemo(() => {
     const rawDays = getLastNDays(91, todayKey)
     const firstDow = getDayOfWeek(rawDays[0])
@@ -76,10 +83,19 @@ export function InsightsView({
         }
       }
       const rate = scheduled > 0 ? Math.round((done / scheduled) * 100) : 0
-      const streaks = getHabitStreaks(habit, completions, todayKey)
+      const streaks = getHabitStreaks(habit, completions, todayKey, shieldedDates)
       return { habit, rate, done, scheduled, ...streaks }
     })
-  }, [activeHabits, completions, stats.byDate, todayKey])
+  }, [activeHabits, completions, stats.byDate, todayKey, shieldedDates])
+
+  const recentJournals = useMemo(
+    () =>
+      Object.values(journals)
+        .filter((j) => j.mood || j.note.trim().length > 0)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 6),
+    [journals]
+  )
 
   function getIntensityLevel(done: number, scheduled: number): 0 | 1 | 2 | 3 | 4 {
     if (done === 0) return 0
@@ -124,7 +140,7 @@ export function InsightsView({
             </h2>
             <p className="section-caption">
               {hoveredDay
-                ? `${formatMonthDay(hoveredDay.date)} — ${hoveredDay.done} of ${hoveredDay.scheduled} habits completed`
+                ? `${formatMonthDay(hoveredDay.date)} — ${hoveredDay.done} of ${hoveredDay.scheduled} habits completed${hoveredDay.shielded ? ' · 🛡️ Shielded rest day' : ''}`
                 : 'Hover any tile to inspect a day, or click to view its habits.'}
             </p>
           </div>
@@ -154,16 +170,21 @@ export function InsightsView({
                   ).length
                   const level = getIntensityLevel(done, scheduled)
                   const isToday = dateStr === todayKey
+                  const shielded = shieldSet.has(dateStr) && done === 0
 
                   return (
                     <button
                       key={dateStr}
                       type="button"
-                      className={`hm-cell level-${level}${isToday ? ' is-today' : ''}`}
-                      title={`${formatMonthDay(dateStr)}: ${done}/${scheduled} completed`}
+                      className={`hm-cell level-${level}${shielded ? ' is-shielded' : ''}${isToday ? ' is-today' : ''}`}
+                      title={`${formatMonthDay(dateStr)}: ${done}/${scheduled} completed${shielded ? ' (Shielded)' : ''}`}
                       aria-label={`${formatMonthDay(dateStr)}: ${done} of ${scheduled} habits completed`}
-                      onMouseEnter={() => setHoveredDay({ date: dateStr, done, scheduled })}
-                      onFocus={() => setHoveredDay({ date: dateStr, done, scheduled })}
+                      onMouseEnter={() =>
+                        setHoveredDay({ date: dateStr, done, scheduled, shielded })
+                      }
+                      onFocus={() =>
+                        setHoveredDay({ date: dateStr, done, scheduled, shielded })
+                      }
                       onMouseLeave={() => setHoveredDay(null)}
                       onClick={() => onSelectDate?.(dateStr)}
                     />
@@ -235,6 +256,39 @@ export function InsightsView({
           )}
         </section>
       </div>
+
+      {recentJournals.length > 0 && (
+        <section className="panel-card" aria-labelledby="reflections-heading">
+          <h2 id="reflections-heading" className="section-title">
+            Recent reflections & moods
+          </h2>
+          <p className="section-caption">Your latest check-in notes from the island journal.</p>
+
+          <div className="reflection-log">
+            {recentJournals.map((entry) => {
+              const moodInfo = MOOD_OPTIONS.find((m) => m.value === entry.mood)
+              return (
+                <button
+                  key={entry.date}
+                  type="button"
+                  className="reflection-log-item"
+                  onClick={() => onSelectDate?.(entry.date)}
+                >
+                  <div className="reflection-log-top">
+                    <strong>{formatMonthDay(entry.date)}</strong>
+                    {moodInfo && (
+                      <span className="reflection-mood-tag" style={{ color: moodInfo.color }}>
+                        {moodInfo.emoji} {moodInfo.label}
+                      </span>
+                    )}
+                  </div>
+                  {entry.note && <p className="reflection-log-text">{entry.note}</p>}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
